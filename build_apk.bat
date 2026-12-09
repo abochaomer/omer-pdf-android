@@ -13,5 +13,5 @@ if errorlevel 1 (
   echo BUILD_FAILED >> build_log.txt
   exit /b 1
 )
-copy /Y "app\build\outputs\apk\release\app-release.apk" "dist\OmerPDF-Android-v1.5.0.apk" >> build_log.txt
+copy /Y "app\build\outputs\apk\release\app-release.apk" "dist\OmerPDF-Android-v1.5.1.apk" >> build_log.txt
 echo BUILD_OK >> build_log.txt
