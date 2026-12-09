@@ -1,0 +1,7 @@
+z1 blue pixels: 549
+z1 knobs at 116 477 235
+z1 CLIPBOARD: 'rown' (want the end of 'quick brown', shorter than it)
+z25 blue pixels: 550
+z25 knobs at 77 495 375
+z25 CLIPBOARD: 'brown' (want the end of 'quick brown', shorter than it)
+done

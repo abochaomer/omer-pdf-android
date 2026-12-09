@@ -1,0 +1,22 @@
+glyphs=345
+LINE 0: [Omer PDF selection test]
+LINE 1: [The quick brown fox jumps over the lazy dog. Copy this sentence to check spaces and word]
+LINE 2: [order.]
+LINE 3: [Invoice number 2026-1185 was issued on 09/12/2026 for 4,750 SAR.]
+LINE 4: [اختبار تحديد النص]
+LINE 5: [مؤسسة عين العرب للصيانة والنظافة في مدينة بريدة.]
+LINE 6: [تم إصدار الفاتورة رقم 1185 بتاريخ 2026 بمبلغ 4750 ريال.]
+LINE 7: [هذا السطر فيه كلمة English وسط الكلام العربي.]
+WORD quick -> [quick]
+WORD lazy -> [lazy]
+WORD arab -> [العرب]
+WORD 1185 -> [1185]
+ALL ->
+Omer PDF selection test
+The quick brown fox jumps over the lazy dog. Copy this sentence to check spaces and word
+order.
+Invoice number 2026-1185 was issued on 09/12/2026 for 4,750 SAR.
+اختبار تحديد النص
+مؤسسة عين العرب للصيانة والنظافة في مدينة بريدة.
+تم إصدار الفاتورة رقم 1185 بتاريخ 2026 بمبلغ 4750 ريال.
+هذا السطر فيه كلمة English وسط الكلام العربي.

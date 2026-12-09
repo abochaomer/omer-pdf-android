@@ -1,0 +1,68 @@
+12-09 19:29:07.392   285   285 D AndroidRuntime: >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+12-09 19:29:07.445   285   285 I AndroidRuntime: Using default boot image
+12-09 19:29:07.445   285   285 I AndroidRuntime: Leaving lock profiling enabled
+12-09 19:29:07.591   288   288 D AndroidRuntime: >>>>>> START com.android.internal.os.ZygoteInit uid 0 <<<<<<
+12-09 19:29:07.640   288   288 I AndroidRuntime: Using default boot image
+12-09 19:29:07.640   288   288 I AndroidRuntime: Leaving lock profiling enabled
+12-09 19:29:14.789   828   828 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-09 19:29:14.853   840   840 I AndroidRuntime: VM exiting with result code 0, cleanup skipped.
+12-09 19:29:19.792  1497  1497 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-09 19:29:20.004  1497  1497 I AndroidRuntime: Using default boot image
+12-09 19:29:20.004  1497  1497 I AndroidRuntime: Leaving lock profiling enabled
+12-09 19:29:21.356  1497  1497 D AndroidRuntime: Calling main entry com.android.commands.input.Input
+12-09 19:29:23.724  1497  1497 D AndroidRuntime: Shutting down VM
+12-09 19:29:30.391  1643  1681 I MediaProvider: Invalidating LocalCallingIdentity cache for package com.omer.pdf. Reason: op android:read_external_storage
+12-09 19:29:30.395  1643  1681 I MediaProvider: Invalidating LocalCallingIdentity cache for package com.omer.pdf. Reason: op android:read_external_storage
+12-09 19:29:30.591   498   556 I PackageDexOptimizer: Running dexopt (dexoptNeeded=1) on: /data/app/~~KiFWCc9QWiMRgOrDlwcQXQ==/com.omer.pdf-o5R2ZrcgKZoffrWFcMvFFg==/base.apk pkg=com.omer.pdf isa=x86_64 dexoptFlags=boot_complete,profile_guided,public,enable_hidden_api_checks targetFilter=speed-profile oatDir=/data/app/~~KiFWCc9QWiMRgOrDlwcQXQ==/com.omer.pdf-o5R2ZrcgKZoffrWFcMvFFg==/oat classLoaderContext=PCL[]{}
+12-09 19:29:30.592   438   438 V installd: DexInv: --- BEGIN '/data/app/~~KiFWCc9QWiMRgOrDlwcQXQ==/com.omer.pdf-o5R2ZrcgKZoffrWFcMvFFg==/base.apk' ---
+12-09 19:29:31.705  2803  2803 I dex2oat32: /apex/com.android.art/bin/dex2oat32 --input-vdex-fd=-1 --output-vdex-fd=9 --updatable-bcp-packages-file=/system/etc/updatable-bcp-packages.txt --resolve-startup-const-strings=true --max-image-block-size=524288 --compiler-filter=speed-profile --classpath-dir=/data/app/~~KiFWCc9QWiMRgOrDlwcQXQ==/com.omer.pdf-o5R2ZrcgKZoffrWFcMvFFg== --class-loader-context=PCL[]{} --generate-mini-debug-info --compact-dex-level=none --compilation-reason=install
+12-09 19:29:51.717  2803  2803 I chatty  : uid=50167(com.omer.pdf) /apex/com.android.art/bin/dex2oat32 identical 1 line
+12-09 19:29:57.214   438   438 V installd: DexInv: --- END '/data/app/~~KiFWCc9QWiMRgOrDlwcQXQ==/com.omer.pdf-o5R2ZrcgKZoffrWFcMvFFg==/base.apk' (success) ---
+12-09 19:29:57.248   498   556 V BackupManagerService: [UserID:0] restoreAtInstall pkg=com.omer.pdf token=1 restoreSet=0
+12-09 19:29:58.095  1643  1643 I MediaProvider: Invalidating LocalCallingIdentity cache for package com.omer.pdf. Reason: package android.intent.action.PACKAGE_ADDED
+12-09 19:29:58.095  1680  1680 I GsaVoiceInteractionSrv: O received Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 (has extras) }
+12-09 19:29:58.107   695   695 D AvrcpMediaPlayerList: Name of package changed: com.omer.pdf
+12-09 19:29:58.862   498   988 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 (has extras) } to com.google.android.packageinstaller/com.android.packageinstaller.PackageInstalledReceiver
+12-09 19:29:58.862   498   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 (has extras) } to com.google.android.gms/.games.chimera.GamesSystemBroadcastReceiverProxy
+12-09 19:29:58.862   498   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 (has extras) } to com.google.android.gms/.gass.chimera.PackageChangeBroadcastReceiver
+12-09 19:29:58.862   498   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
+12-09 19:29:58.862   498   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 (has extras) } to com.google.android.googlequicksearchbox/com.google.android.apps.gsa.googlequicksearchbox.GelStubAppWatcher
+12-09 19:29:58.862   498   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 (has extras) } to com.google.android.ims/.receivers.RcsAutoStartReceiver
+12-09 19:29:58.939  5270  5270 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-09 19:29:58.950  5270  5270 I AndroidRuntime: Using default boot image
+12-09 19:29:58.950  5270  5270 I AndroidRuntime: Leaving lock profiling enabled
+12-09 19:29:59.134   695   695 D AvrcpMediaPlayerList: Name of package changed: com.omer.pdf
+12-09 19:29:59.377  5270  5270 D AndroidRuntime: Calling main entry com.github.uiautomator2.Console
+12-09 19:29:59.553  1148  4392 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package:com.omer.pdf flg=0x5000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+12-09 19:29:59.728  1148  4976 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-09 19:29:59.742  1148  4976 W GCM     : Unexpected forwarded intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) }
+12-09 19:29:59.757  1148  4968 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package:com.omer.pdf flg=0x5000010 cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+12-09 19:29:59.771  1333  4368 I ChromeSync: [Sync,SyncIntentOperation] Handling the intent: Intent { act=android.intent.action.PACKAGE_ADDED dat=package:com.omer.pdf flg=0x4000010 cmp=com.google.android.gms/.chimera.GmsIntentOperationService (has extras) }.
+12-09 19:29:59.819  1333  4987 I FontsPackageChangeOp: Package com.omer.pdf has no metadata
+12-09 19:29:59.822  1333  4368 I ChromeSync: [Persistence,AffiliationManager] One of affiliation or grouping data for android://LgCGR45G8htCgPo-mfMpLy9OEfH1X3XVv52TAbOxQoVodhHBmOY5jRqs6p7eJQG_MbNgth1BJWkiZZhlDScW8g==@com.omer.pdf/ was not found. Marking affiliation data as stale...
+12-09 19:30:01.083   498  2780 I ActivityManager: Force stopping com.omer.pdf appid=10167 user=0: from pid 5368
+12-09 19:30:01.123   498  1134 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=file:///data/local/tmp/test.pdf typ=application/pdf flg=0x10000000 cmp=com.omer.pdf/.MainActivity} from uid 2000
+12-09 19:30:01.157   498   540 I ActivityManager: Start proc 5381:com.omer.pdf/u0a167 for pre-top-activity {com.omer.pdf/com.omer.pdf.MainActivity}
+12-09 19:30:01.175  5381  5381 W com.omer.pdf: Unexpected CPU variant for X86 using defaults: x86_64
+12-09 19:30:01.628   498  1145 V WindowManager: Orientation start waiting for draw, mDrawState=DRAW_PENDING in Window{7ee541b u0 Splash Screen com.omer.pdf}, surfaceController Surface(name=Splash Screen com.omer.pdf)/@0x770edef
+12-09 19:30:01.950  5381  5381 W com.omer.pdf: Class androidx.compose.runtime.snapshots.SnapshotStateList failed lock verification and will run slower.
+12-09 19:30:01.950  5381  5381 W com.omer.pdf: Common causes for lock verification issues are non-optimized dex code
+12-09 19:30:01.950  5381  5381 W com.omer.pdf: and incorrect proguard optimizations.
+12-09 19:30:03.265   498   538 D ArtManagerInternalImpl: /data/misc/iorapd/com.omer.pdf/8/com.omer.pdf.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-09 19:30:03.269   498   534 I WindowManager: Screen frozen for +2s63ms due to Window{7c6afe2 u0 com.omer.pdf/com.omer.pdf.MainActivity}
+12-09 19:30:03.333   498   538 I ActivityTaskManager: Displayed com.omer.pdf/.MainActivity: +2s115ms
+12-09 19:30:06.286   439  5377 I iorapd  : Perfetto TraceBuffer saved to file: /data/misc/iorapd/com.omer.pdf/8/com.omer.pdf.MainActivity/raw_traces/1796844606283111954.perfetto_trace.pb
+12-09 19:30:07.520  5381  5427 D ProfileInstaller: Installing profile for com.omer.pdf
+12-09 19:30:22.153   498   637 I ActivityManager: Force stopping com.omer.pdf appid=10167 user=0: from pid 5510
+12-09 19:30:22.154   498   637 I ActivityManager: Killing 5381:com.omer.pdf/u0a167 (adj 0): stop com.omer.pdf due to from pid 5510
+12-09 19:30:22.159   498   637 W ActivityTaskManager: Force removing ActivityRecord{3928a2b u0 com.omer.pdf/.MainActivity t9 f}}: app died, no saved state
+12-09 19:30:22.262   498   637 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW dat=file:///data/local/tmp/test.pdf typ=application/pdf flg=0x10000000 cmp=com.omer.pdf/.MainActivity} from uid 2000
+12-09 19:30:22.321   498   540 I ActivityManager: Start proc 5524:com.omer.pdf/u0a167 for pre-top-activity {com.omer.pdf/com.omer.pdf.MainActivity}
+12-09 19:30:22.336  5524  5524 W com.omer.pdf: Unexpected CPU variant for X86 using defaults: x86_64
+12-09 19:30:22.642  5524  5524 W com.omer.pdf: Class androidx.compose.runtime.snapshots.SnapshotStateList failed lock verification and will run slower.
+12-09 19:30:22.642  5524  5524 W com.omer.pdf: Common causes for lock verification issues are non-optimized dex code
+12-09 19:30:22.642  5524  5524 W com.omer.pdf: and incorrect proguard optimizations.
+12-09 19:30:23.360   498   538 D ArtManagerInternalImpl: /data/misc/iorapd/com.omer.pdf/8/com.omer.pdf.MainActivity/compiled_traces/compiled_trace.pb doesn't exist
+12-09 19:30:23.379   498   538 I ActivityTaskManager: Displayed com.omer.pdf/.MainActivity: +1s95ms
+12-09 19:30:27.324   439  5520 I iorapd  : Perfetto TraceBuffer saved to file: /data/misc/iorapd/com.omer.pdf/8/com.omer.pdf.MainActivity/raw_traces/1796844627323848351.perfetto_trace.pb
+12-09 19:30:28.372  5524  5706 D ProfileInstaller: Skipping profile installation for com.omer.pdf
