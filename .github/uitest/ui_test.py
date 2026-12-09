@@ -37,12 +37,19 @@ def scenario(tag, zoom):
     # END handle: right edge of "quick" -> right edge of "brown"
     sx, sy = S(84.6, 88.2); ex, ey = S(122.9, 88.2)
     d.swipe(int(sx), int(sy + knob), int(ex), int(ey + knob), duration=0.8); shot(f"{tag}_03_end_dragged")
-    # START handle: left edge of "quick" -> left edge of "The"
-    sx, sy = S(54.5, 88.2); ex, ey = S(30.5, 88.2)
-    d.swipe(int(sx), int(sy + knob), int(ex), int(ey + knob), duration=0.8); shot(f"{tag}_04_start_dragged")
+    # START handle: find the two blue knobs on screen, drag the left one to the right
+    from PIL import Image
+    im = Image.open(f"{OUT}/{tag}_03_end_dragged.png").convert("RGB"); px = im.load(); w, h = im.size
+    pts = [(x, y) for y in range(250, h - 300, 3) for x in range(0, w, 3) if abs(px[x, y][0] - 0x3D) < 25 and abs(px[x, y][1] - 0x8B) < 25 and abs(px[x, y][2] - 0xFD) < 25]
+    xs = sorted(set(p[0] for p in pts)); note(tag, "blue pixels:", len(pts))
+    left = [p for p in pts if p[0] < (min(xs) + max(xs)) / 2]; right = [p for p in pts if p[0] >= (min(xs) + max(xs)) / 2]
+    lx = sum(p[0] for p in left) / len(left); ly = max(p[1] for p in left) - 8 * dens
+    rx = sum(p[0] for p in right) / len(right)
+    note(tag, "knobs at", int(lx), int(ly), int(rx))
+    d.swipe(int(lx), int(ly), int(lx + (rx - lx) * 0.6), int(ly), duration=0.8); shot(f"{tag}_04_start_dragged")
     if d(textMatches=COPY).exists:
         d(textMatches=COPY).click(); time.sleep(1)
-        note(tag, "CLIPBOARD:", repr(d.clipboard), "(want 'The quick brown')")
+        note(tag, "CLIPBOARD:", repr(d.clipboard), "(want the end of 'quick brown', shorter than it)")
     else:
         note(tag, "no selection bar!")
 
