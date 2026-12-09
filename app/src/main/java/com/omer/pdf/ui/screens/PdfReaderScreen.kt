@@ -265,6 +265,8 @@ fun PdfReaderScreen(
     }
 
     var flingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // True once the current finger moved past touch slop: a drag must never turn into a long-press selection
+    val fingerMoved = remember { booleanArrayOf(false) }
 
     /** Moves a zoomed page with the finger. Vertical movement past the zoom edges scrolls the list. */
     fun panBy(d: Offset) {
@@ -361,6 +363,7 @@ fun PdfReaderScreen(
     }
 
     fun onLongPressText(pageIdx: Int, pt: NormalizedPoint) {
+        if (fingerMoved[0]) return
         scope.launch {
             val layout = textLayoutCache[pageIdx] ?: withContext(Dispatchers.IO) {
                 runCatching { PageTextLayout.extract(pdfFile, password, pageIdx) }.getOrNull()
@@ -742,8 +745,9 @@ fun PdfReaderScreen(
                     // turns into a scroll, and the page zooms around the point between the fingers.
                     .pointerInput(layoutMode) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val firstDown = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             flingJob?.cancel()
+                            fingerMoved[0] = false
                             // One finger on a zoomed page moves the page freely (all directions);
                             // when the zoomed view reaches its top/bottom edge the list scrolls on.
                             var oneFingerTotal = Offset.Zero
@@ -754,6 +758,12 @@ fun PdfReaderScreen(
                             do {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val pressed = event.changes.filter { it.pressed }
+                                if (!fingerMoved[0]) {
+                                    val c = event.changes.firstOrNull { it.id == firstDown.id }
+                                    if (pressed.size >= 2 || (c != null && (c.position - firstDown.position).getDistance() > slop)) {
+                                        fingerMoved[0] = true
+                                    }
+                                }
                                 if (pressed.size >= 2) {
                                     multiTouchSeen = true
                                     val zoom = event.calculateZoom()
