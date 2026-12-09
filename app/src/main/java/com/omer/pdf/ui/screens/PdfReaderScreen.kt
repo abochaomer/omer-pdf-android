@@ -16,6 +16,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.FloatExponentialDecaySpec
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -126,6 +128,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -261,6 +264,22 @@ fun PdfReaderScreen(
         return Offset(o.x.coerceIn(w - w * sc, 0f), o.y.coerceIn(h - h * sc, 0f))
     }
 
+    var flingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // True once the current finger moved past touch slop: a drag must never turn into a long-press selection
+    val fingerMoved = remember { booleanArrayOf(false) }
+
+    /** Moves a zoomed page with the finger. Vertical movement past the zoom edges scrolls the list. */
+    fun panBy(d: Offset) {
+        val target = panOffset + d
+        val clamped = clampPan(target, zoomScale)
+        panOffset = clamped
+        val leftoverY = target.y - clamped.y
+        if (leftoverY != 0f && layoutMode == PageLayoutMode.CONTINUOUS) {
+            // finger up (negative) -> scroll forward; list works in un-zoomed units
+            listState.dispatchRawDelta(-leftoverY / zoomScale)
+        }
+    }
+
     /** Zooms by [factor] keeping the point [focus] (viewer coordinates) under the fingers. */
     fun zoomAround(focus: Offset, factor: Float, pan: Offset = Offset.Zero) {
         val old = zoomScale
@@ -344,6 +363,7 @@ fun PdfReaderScreen(
     }
 
     fun onLongPressText(pageIdx: Int, pt: NormalizedPoint) {
+        if (fingerMoved[0]) return
         scope.launch {
             val layout = textLayoutCache[pageIdx] ?: withContext(Dispatchers.IO) {
                 runCatching { PageTextLayout.extract(pdfFile, password, pageIdx) }.getOrNull()
@@ -725,16 +745,27 @@ fun PdfReaderScreen(
                     // turns into a scroll, and the page zooms around the point between the fingers.
                     .pointerInput(layoutMode) {
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            // One finger on a zoomed page: decide once (after touch slop) if it is a
-                            // sideways pan (handled here) or an up/down scroll (left to the list)
+                            val firstDown = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            flingJob?.cancel()
+                            fingerMoved[0] = false
+                            // One finger on a zoomed page moves the page freely (all directions);
+                            // when the zoomed view reaches its top/bottom edge the list scrolls on.
                             var oneFingerTotal = Offset.Zero
-                            var oneFingerMode = 0 // 0 undecided, 1 pan sideways, 2 list scroll
+                            var panning = false
+                            var multiTouchSeen = false
                             val slop = viewConfiguration.touchSlop
+                            val tracker = VelocityTracker()
                             do {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val pressed = event.changes.filter { it.pressed }
+                                if (!fingerMoved[0]) {
+                                    val c = event.changes.firstOrNull { it.id == firstDown.id }
+                                    if (pressed.size >= 2 || (c != null && (c.position - firstDown.position).getDistance() > slop)) {
+                                        fingerMoved[0] = true
+                                    }
+                                }
                                 if (pressed.size >= 2) {
+                                    multiTouchSeen = true
                                     val zoom = event.calculateZoom()
                                     val pan = event.calculatePan()
                                     val centroid = event.calculateCentroid(useCurrent = true)
@@ -747,24 +778,42 @@ fun PdfReaderScreen(
                                 ) {
                                     val ch = pressed[0]
                                     val d = ch.positionChange()
-                                    if (layoutMode == PageLayoutMode.CONTINUOUS) {
-                                        if (oneFingerMode == 0) {
-                                            oneFingerTotal += d
-                                            if (oneFingerTotal.getDistance() > slop) {
-                                                oneFingerMode = if (kotlin.math.abs(oneFingerTotal.x) > kotlin.math.abs(oneFingerTotal.y)) 1 else 2
-                                            }
+                                    if (!panning) {
+                                        oneFingerTotal += d
+                                        // after a pinch the remaining finger pans right away
+                                        if (multiTouchSeen || oneFingerTotal.getDistance() > slop) {
+                                            panning = true
+                                            tracker.resetTracking()
                                         }
-                                        if (oneFingerMode == 1) {
-                                            // sideways: move the zoomed page and keep the list / long-press out of it
-                                            panOffset = clampPan(panOffset + Offset(d.x, 0f), zoomScale)
-                                            if (d != Offset.Zero) ch.consume()
+                                    }
+                                    if (panning) {
+                                        tracker.addPosition(ch.uptimeMillis, ch.position)
+                                        if (d != Offset.Zero) {
+                                            panBy(d)
+                                            ch.consume()
                                         }
-                                    } else {
-                                        panOffset = clampPan(panOffset + d, zoomScale)
-                                        if (d != Offset.Zero) ch.consume()
                                     }
                                 }
                             } while (event.changes.any { it.pressed })
+
+                            if (panning && zoomScale > 1.01f) {
+                                val v = tracker.calculateVelocity()
+                                val vx = v.x
+                                val vy = v.y
+                                if (kotlin.math.abs(vx) + kotlin.math.abs(vy) > 300f) {
+                                    flingJob = scope.launch {
+                                        var last = 0f
+                                        val speed = kotlin.math.hypot(vx, vy)
+                                        val ux = vx / speed
+                                        val uy = vy / speed
+                                        animateDecay(0f, speed, FloatExponentialDecaySpec(frictionMultiplier = 1.6f)) { value, _ ->
+                                            val step = value - last
+                                            last = value
+                                            panBy(Offset(ux * step, uy * step))
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     .graphicsLayer {
