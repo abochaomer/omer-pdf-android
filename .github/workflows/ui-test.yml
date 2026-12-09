@@ -1,0 +1,48 @@
+name: UI test (temporary)
+on:
+  push:
+    branches: [ "fix/**" ]
+permissions:
+  contents: write
+jobs:
+  uitest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Text layout JVM test
+        run: |
+          mkdir -p /tmp/lt && cd /tmp/lt
+          curl -sSLo pdfbox.jar https://repo1.maven.org/maven2/org/apache/pdfbox/pdfbox/2.0.32/pdfbox-2.0.32.jar
+          curl -sSLo fontbox.jar https://repo1.maven.org/maven2/org/apache/pdfbox/fontbox/2.0.32/fontbox-2.0.32.jar
+          curl -sSLo log.jar https://repo1.maven.org/maven2/commons-logging/commons-logging/1.2/commons-logging-1.2.jar
+          sed 's/com\.tom_roush\.pdfbox/org.apache.pdfbox/g' $GITHUB_WORKSPACE/app/src/main/java/com/omer/pdf/engine/PdfTextLayout.kt > PdfTextLayout.kt
+          cp $GITHUB_WORKSPACE/.github/uitest/LayoutTest.kt .
+          kotlinc PdfTextLayout.kt LayoutTest.kt -cp pdfbox.jar:fontbox.jar:log.jar -include-runtime -d lt.jar 2>&1 | grep -v warning || true
+          java -cp lt.jar:pdfbox.jar:fontbox.jar:log.jar LayoutTestKt $GITHUB_WORKSPACE/.github/uitest/test.pdf | tee $GITHUB_WORKSPACE/layout.txt
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon --console=plain
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: pip install uiautomator2 pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/release/app-release.apk
+            python3 .github/uitest/ui_test.py || true
+            adb logcat -d | grep -E "AndroidRuntime|com.omer.pdf" | tail -80 > shots/logcat.txt || true
+      - name: Push results to a branch
+        if: always()
+        run: |
+          mkdir -p /tmp/res && cp -r shots layout.txt /tmp/res/ 2>/dev/null || true
+          cd /tmp/res && git init -q && git checkout -q -b uitest-results
+          git add -A && git -c user.name=ci -c user.email=ci@local commit -qm "results ${{ github.run_id }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" uitest-results
