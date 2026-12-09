@@ -12,19 +12,32 @@ android {
         applicationId = "com.omer.pdf"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.5.1"
 
         vectorDrawables {
             useSupportLibrary = true
         }
     }
 
+    // Release key comes from environment variables (GitHub Actions secrets); without them the debug key is used
+    val releaseKeystore = System.getenv("OMER_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("omerRelease") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("OMER_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("OMER_KEY_ALIAS")
+                keyPassword = System.getenv("OMER_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Signed with debug key so the user can install both Debug and Release APKs directly on their phone
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseKeystore != null) signingConfigs.getByName("omerRelease")
+            else signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

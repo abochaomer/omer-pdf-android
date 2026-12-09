@@ -16,8 +16,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +67,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SouthEast
 import androidx.compose.material.icons.filled.TextFields
@@ -98,29 +103,41 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -136,6 +153,7 @@ import com.omer.pdf.engine.PageAnnotation
 import com.omer.pdf.engine.PdfAnnotKind
 import com.omer.pdf.engine.PdfEngine
 import com.omer.pdf.engine.PdfRenderSession
+import com.omer.pdf.engine.PageTextLayout
 import com.omer.pdf.engine.SearchHit
 import com.omer.pdf.ui.AppUiState
 import com.omer.pdf.ui.MainViewModel
@@ -156,6 +174,14 @@ import kotlin.math.sin
 private enum class ActiveAnnotTool {
     NONE, PEN, HIGHLIGHT, RECT, ARROW, TEXT, NOTE, SIGNATURE, ERASER
 }
+
+/** Text selected on one page: an inclusive glyph range in reading order. */
+private data class TextSelection(
+    val pageIndex: Int,
+    val layout: PageTextLayout,
+    val start: Int,
+    val end: Int
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -223,9 +249,33 @@ fun PdfReaderScreen(
         }
     }
 
-    // Zoom & Pan State (100% to 450%)
+    // Zoom & Pan State (100% to 500%). screen = content * zoomScale + panOffset
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var viewerSize by remember { mutableStateOf(IntSize.Zero) }
+    val viewerCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+
+    fun clampPan(o: Offset, sc: Float): Offset {
+        val w = viewerSize.width.toFloat()
+        val h = viewerSize.height.toFloat()
+        return Offset(o.x.coerceIn(w - w * sc, 0f), o.y.coerceIn(h - h * sc, 0f))
+    }
+
+    /** Zooms by [factor] keeping the point [focus] (viewer coordinates) under the fingers. */
+    fun zoomAround(focus: Offset, factor: Float, pan: Offset = Offset.Zero) {
+        val old = zoomScale
+        val new = (old * factor).coerceIn(1f, 5f)
+        val real = new / old
+        val o = (panOffset - focus) * real + focus + pan
+        zoomScale = new
+        panOffset = if (new <= 1.001f) Offset.Zero else clampPan(o, new)
+    }
+
+    // Text selection (long-press on a word, then drag the handles)
+    var textSel by remember { mutableStateOf<TextSelection?>(null) }
+    var handleDragActive by remember { mutableStateOf(false) }
+    val textLayoutCache = remember(filePath, sessionVersion) { mutableMapOf<Int, PageTextLayout>() }
+    val haptics = LocalHapticFeedback.current
 
     // Search State
     var showSearch by remember { mutableStateOf(false) }
@@ -289,12 +339,46 @@ fun PdfReaderScreen(
         vm.closeReader(currentPage, activeSession.pageCount)
     }
 
-    val transformState = rememberTransformableState { zoomChange, offsetChange, _ ->
-        if (activeTool == ActiveAnnotTool.NONE) {
-            val newScale = (zoomScale * zoomChange).coerceIn(1f, 4.5f)
-            zoomScale = newScale
-            panOffset = if (newScale <= 1.01f) Offset.Zero else panOffset + offsetChange
+    LaunchedEffect(activeTool) {
+        if (activeTool != ActiveAnnotTool.NONE) textSel = null
+    }
+
+    fun onLongPressText(pageIdx: Int, pt: NormalizedPoint) {
+        scope.launch {
+            val layout = textLayoutCache[pageIdx] ?: withContext(Dispatchers.IO) {
+                runCatching { PageTextLayout.extract(pdfFile, password, pageIdx) }.getOrNull()
+            }?.also { textLayoutCache[pageIdx] = it }
+            if (layout == null || layout.isEmpty) {
+                vm.showToast(s.noSelectableText)
+                return@launch
+            }
+            val idx = layout.nearestGlyph(pt.x, pt.y) ?: return@launch
+            val (a, b) = layout.wordRange(idx)
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            textSel = TextSelection(pageIdx, layout, a, b)
         }
+    }
+
+    fun copySelection() {
+        val sel = textSel ?: return
+        val txt = sel.layout.textOf(sel.start, sel.end)
+        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cb.setPrimaryClip(ClipData.newPlainText("PDF Text", txt))
+        vm.showToast(s.textCopied)
+        textSel = null
+    }
+
+    fun onDoubleTapZoom(pageCoords: LayoutCoordinates?, local: Offset) {
+        if (zoomScale > 1.05f) {
+            zoomScale = 1f
+            panOffset = Offset.Zero
+            return
+        }
+        val vc = viewerCoords[0]
+        val focus = if (vc != null && pageCoords != null && vc.isAttached && pageCoords.isAttached) {
+            runCatching { vc.localPositionOf(pageCoords, local) }.getOrNull()
+        } else null
+        zoomAround(focus ?: Offset(viewerSize.width / 2f, viewerSize.height / 2f), 2.5f)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -630,27 +714,66 @@ fun PdfReaderScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .background(viewerBg)
-                    .pointerInput(activeTool) {
-                        if (activeTool == ActiveAnnotTool.NONE) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (zoomScale > 1.05f) {
-                                        zoomScale = 1f
-                                        panOffset = Offset.Zero
+                    .clipToBounds()
+                    .onSizeChanged { viewerSize = it }
+                    .onGloballyPositioned { viewerCoords[0] = it }
+            ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // Pinch-zoom is read BEFORE the list sees the fingers, so two-finger zoom never
+                    // turns into a scroll, and the page zooms around the point between the fingers.
+                    .pointerInput(layoutMode) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            // One finger on a zoomed page: decide once (after touch slop) if it is a
+                            // sideways pan (handled here) or an up/down scroll (left to the list)
+                            var oneFingerTotal = Offset.Zero
+                            var oneFingerMode = 0 // 0 undecided, 1 pan sideways, 2 list scroll
+                            val slop = viewConfiguration.touchSlop
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val pressed = event.changes.filter { it.pressed }
+                                if (pressed.size >= 2) {
+                                    val zoom = event.calculateZoom()
+                                    val pan = event.calculatePan()
+                                    val centroid = event.calculateCentroid(useCurrent = true)
+                                    if (centroid.isSpecified && (zoom != 1f || pan != Offset.Zero)) {
+                                        zoomAround(centroid, zoom, pan)
+                                    }
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                } else if (pressed.size == 1 && zoomScale > 1.01f && !handleDragActive &&
+                                    activeTool == ActiveAnnotTool.NONE
+                                ) {
+                                    val ch = pressed[0]
+                                    val d = ch.positionChange()
+                                    if (layoutMode == PageLayoutMode.CONTINUOUS) {
+                                        if (oneFingerMode == 0) {
+                                            oneFingerTotal += d
+                                            if (oneFingerTotal.getDistance() > slop) {
+                                                oneFingerMode = if (kotlin.math.abs(oneFingerTotal.x) > kotlin.math.abs(oneFingerTotal.y)) 1 else 2
+                                            }
+                                        }
+                                        if (oneFingerMode == 1) {
+                                            // sideways: move the zoomed page and keep the list / long-press out of it
+                                            panOffset = clampPan(panOffset + Offset(d.x, 0f), zoomScale)
+                                            if (d != Offset.Zero) ch.consume()
+                                        }
                                     } else {
-                                        zoomScale = 2.2f
+                                        panOffset = clampPan(panOffset + d, zoomScale)
+                                        if (d != Offset.Zero) ch.consume()
                                     }
                                 }
-                            )
+                            } while (event.changes.any { it.pressed })
                         }
                     }
-                    .transformable(state = transformState, enabled = activeTool == ActiveAnnotTool.NONE)
-                    .graphicsLayer(
-                        scaleX = zoomScale,
-                        scaleY = zoomScale,
-                        translationX = panOffset.x,
+                    .graphicsLayer {
+                        scaleX = zoomScale
+                        scaleY = zoomScale
+                        translationX = panOffset.x
                         translationY = panOffset.y
-                    )
+                        transformOrigin = TransformOrigin(0f, 0f)
+                    }
             ) {
                 if (layoutMode == PageLayoutMode.CONTINUOUS) {
                     LazyColumn(
@@ -664,7 +787,14 @@ fun PdfReaderScreen(
                                 session = activeSession,
                                 pageIndex = pageIdx,
                                 readingMode = readingMode,
-                                zoomBoost = if (zoomScale > 1.6f) 2f else 1f,
+                                zoomBoost = if (zoomScale > 1.4f) 2f else 1f,
+                                uiScale = zoomScale,
+                                selection = textSel?.takeIf { it.pageIndex == pageIdx },
+                                onSelectionChange = { a, b -> textSel = textSel?.copy(start = a, end = b) },
+                                onHandleDrag = { handleDragActive = it },
+                                onLongPressText = { pt -> onLongPressText(pageIdx, pt) },
+                                onTapPage = { textSel = null },
+                                onDoubleTapAt = { coords, off -> onDoubleTapZoom(coords, off) },
                                 pageAnnotations = annotations.filter { it.pageIndex == pageIdx },
                                 activeTool = activeTool,
                                 activeColor = activeColor,
@@ -693,7 +823,8 @@ fun PdfReaderScreen(
                 } else {
                     HorizontalPager(
                         state = pagerState,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = zoomScale <= 1.01f
                     ) { pageIdx ->
                         Box(
                             modifier = Modifier
@@ -705,7 +836,14 @@ fun PdfReaderScreen(
                                 session = activeSession,
                                 pageIndex = pageIdx,
                                 readingMode = readingMode,
-                                zoomBoost = if (zoomScale > 1.6f) 2f else 1f,
+                                zoomBoost = if (zoomScale > 1.4f) 2f else 1f,
+                                uiScale = zoomScale,
+                                selection = textSel?.takeIf { it.pageIndex == pageIdx },
+                                onSelectionChange = { a, b -> textSel = textSel?.copy(start = a, end = b) },
+                                onHandleDrag = { handleDragActive = it },
+                                onLongPressText = { pt -> onLongPressText(pageIdx, pt) },
+                                onTapPage = { textSel = null },
+                                onDoubleTapAt = { coords, off -> onDoubleTapZoom(coords, off) },
                                 pageAnnotations = annotations.filter { it.pageIndex == pageIdx },
                                 activeTool = activeTool,
                                 activeColor = activeColor,
@@ -732,6 +870,42 @@ fun PdfReaderScreen(
                         }
                     }
                 }
+            }
+
+            // Floating bar for the selected text
+            textSel?.let { sel ->
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 20.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    tonalElevation = 6.dp,
+                    shadowElevation = 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { copySelection() }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.copyText)
+                        }
+                        TextButton(onClick = {
+                            if (sel.layout.glyphs.isNotEmpty()) {
+                                textSel = sel.copy(start = 0, end = sel.layout.glyphs.lastIndex)
+                            }
+                        }) {
+                            Icon(Icons.Default.SelectAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.selectAllText)
+                        }
+                        IconButton(onClick = { textSel = null }) {
+                            Icon(Icons.Default.Close, contentDescription = null)
+                        }
+                    }
+                }
+            }
             }
         }
     }
@@ -904,6 +1078,13 @@ private fun PdfPageItem(
     pageIndex: Int,
     readingMode: ReadingMode,
     zoomBoost: Float,
+    uiScale: Float,
+    selection: TextSelection?,
+    onSelectionChange: (Int, Int) -> Unit,
+    onHandleDrag: (Boolean) -> Unit,
+    onLongPressText: (NormalizedPoint) -> Unit,
+    onTapPage: () -> Unit,
+    onDoubleTapAt: (LayoutCoordinates?, Offset) -> Unit,
     pageAnnotations: List<PageAnnotation>,
     activeTool: ActiveAnnotTool,
     activeColor: Int,
@@ -918,12 +1099,20 @@ private fun PdfPageItem(
     val targetWidthPx = (baseScreenWidthPx * zoomBoost).roundToInt().coerceIn(480, 3200)
     val aspect = session.getAspectRatio(pageIndex)
 
-    var pageBitmap by remember(session, pageIndex, readingMode, targetWidthPx) { mutableStateOf<Bitmap?>(null) }
+    // The old bitmap stays on screen while a sharper one renders (no white flash when zooming)
+    var pageBitmap by remember(session, pageIndex, readingMode) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(session, pageIndex, readingMode, targetWidthPx) {
-        pageBitmap = withContext(Dispatchers.IO) {
+        val fresh = withContext(Dispatchers.IO) {
             runCatching { session.renderPage(pageIndex, targetWidthPx, readingMode) }.getOrNull()
         }
+        if (fresh != null) pageBitmap = fresh
     }
+
+    val pageCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val currentSelection by rememberUpdatedState(selection)
+    val currentOnTap by rememberUpdatedState(onTapPage)
+    val currentOnLongPress by rememberUpdatedState(onLongPressText)
+    val currentOnDoubleTap by rememberUpdatedState(onDoubleTapAt)
 
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     val draftPoints = remember { mutableStateListOf<NormalizedPoint>() }
@@ -947,6 +1136,25 @@ private fun PdfPageItem(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { boxSize = it }
+                .onGloballyPositioned { pageCoords[0] = it }
+                // Reading mode: long-press selects a word, double-tap zooms, tap clears the selection
+                .pointerInput(activeTool) {
+                    if (activeTool != ActiveAnnotTool.NONE) return@pointerInput
+                    detectTapGestures(
+                        onTap = { currentOnTap() },
+                        onDoubleTap = { off -> currentOnDoubleTap(pageCoords[0], off) },
+                        onLongPress = { off ->
+                            if (boxSize.width > 0 && boxSize.height > 0) {
+                                currentOnLongPress(
+                                    NormalizedPoint(
+                                        (off.x / boxSize.width).coerceIn(0f, 1f),
+                                        (off.y / boxSize.height).coerceIn(0f, 1f)
+                                    )
+                                )
+                            }
+                        }
+                    )
+                }
                 .pointerInput(activeTool, activeColor, selectedSignaturePath) {
                     if (activeTool == ActiveAnnotTool.NONE) return@pointerInput
 
@@ -1057,6 +1265,11 @@ private fun PdfPageItem(
                                 draftPoints.clear()
                                 dragStart = null
                                 dragCurrent = null
+                            },
+                            onDragCancel = {
+                                draftPoints.clear()
+                                dragStart = null
+                                dragCurrent = null
                             }
                         )
                     }
@@ -1146,6 +1359,33 @@ private fun PdfPageItem(
 
                 pageAnnotations.forEach { drawAnnot(it) }
 
+                // Selected text: one soft rectangle per line
+                selection?.let { sel ->
+                    val glyphs = sel.layout.glyphs
+                    if (glyphs.isNotEmpty()) {
+                        val a = min(sel.start, sel.end).coerceIn(0, glyphs.lastIndex)
+                        val b = max(sel.start, sel.end).coerceIn(0, glyphs.lastIndex)
+                        var i = a
+                        while (i <= b) {
+                            val line = glyphs[i].line
+                            var l = glyphs[i].left; var r = glyphs[i].right
+                            var t = glyphs[i].top; var bt = glyphs[i].bottom
+                            var j = i + 1
+                            while (j <= b && glyphs[j].line == line) {
+                                l = min(l, glyphs[j].left); r = max(r, glyphs[j].right)
+                                t = min(t, glyphs[j].top); bt = max(bt, glyphs[j].bottom)
+                                j++
+                            }
+                            drawRect(
+                                color = Color(0x553D8BFD),
+                                topLeft = Offset(l * size.width, t * size.height),
+                                size = Size((r - l) * size.width, (bt - t) * size.height)
+                            )
+                            i = j
+                        }
+                    }
+                }
+
                 // In-progress gesture preview
                 if (draftPoints.size > 1 && (activeTool == ActiveAnnotTool.PEN || activeTool == ActiveAnnotTool.HIGHLIGHT)) {
                     drawAnnot(
@@ -1184,6 +1424,116 @@ private fun PdfPageItem(
                     )
                 }
             }
+
+            // Selection handles (drag to grow / shrink the selection)
+            if (selection != null && boxSize.width > 0 && boxSize.height > 0 && selection.layout.glyphs.isNotEmpty()) {
+                val glyphs = selection.layout.glyphs
+                val a = min(selection.start, selection.end).coerceIn(0, glyphs.lastIndex)
+                val b = max(selection.start, selection.end).coerceIn(0, glyphs.lastIndex)
+                val gs = glyphs[a]
+                val ge = glyphs[b]
+                val w = boxSize.width.toFloat()
+                val h = boxSize.height.toFloat()
+                val startPt = Offset((if (gs.rtl) gs.right else gs.left) * w, gs.bottom * h)
+                val endPt = Offset((if (ge.rtl) ge.left else ge.right) * w, ge.bottom * h)
+                val lineHpx = ((gs.bottom - gs.top) * h).coerceAtLeast(8f)
+                SelectionHandle(
+                    anchor = startPt,
+                    lineHeightPx = lineHpx,
+                    uiScale = uiScale,
+                    boxSize = boxSize,
+                    onDragActive = onHandleDrag,
+                    onMovedTo = { pt ->
+                        val sel = currentSelection ?: return@SelectionHandle
+                        val idx = sel.layout.nearestGlyph(pt.x, pt.y) ?: return@SelectionHandle
+                        val other = max(sel.start, sel.end)
+                        onSelectionChange(min(idx, other), max(idx, other))
+                    }
+                )
+                SelectionHandle(
+                    anchor = endPt,
+                    lineHeightPx = ((ge.bottom - ge.top) * h).coerceAtLeast(8f),
+                    uiScale = uiScale,
+                    boxSize = boxSize,
+                    onDragActive = onHandleDrag,
+                    onMovedTo = { pt ->
+                        val sel = currentSelection ?: return@SelectionHandle
+                        val idx = sel.layout.nearestGlyph(pt.x, pt.y) ?: return@SelectionHandle
+                        val other = min(sel.start, sel.end)
+                        onSelectionChange(min(idx, other), max(idx, other))
+                    }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A round handle hanging under the selection edge. Its size is divided by the zoom so it keeps
+ * the same finger size on screen while the page is zoomed in.
+ */
+@Composable
+private fun SelectionHandle(
+    anchor: Offset,
+    lineHeightPx: Float,
+    uiScale: Float,
+    boxSize: IntSize,
+    onDragActive: (Boolean) -> Unit,
+    onMovedTo: (NormalizedPoint) -> Unit
+) {
+    val density = LocalDensity.current
+    val sc = uiScale.coerceAtLeast(1f)
+    val sizeDp = 26.dp / sc
+    val sizePx = with(density) { sizeDp.toPx() }
+    val currentAnchor by rememberUpdatedState(anchor)
+    val currentLineH by rememberUpdatedState(lineHeightPx)
+    val currentOnMoved by rememberUpdatedState(onMovedTo)
+    val currentOnActive by rememberUpdatedState(onDragActive)
+    val currentBox by rememberUpdatedState(boxSize)
+    val currentSizePx by rememberUpdatedState(sizePx)
+    val handleColor = Color(0xFF3D8BFD)
+
+    Box(
+        modifier = Modifier
+            .offset { IntOffset((anchor.x - sizePx / 2f).roundToInt(), anchor.y.roundToInt()) }
+            .size(sizeDp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { currentOnActive(true) },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        // finger position in page coordinates (handle box top-left + finger inside it)
+                        val dragPos = Offset(currentAnchor.x - currentSizePx / 2f, currentAnchor.y) + change.position
+                        val bs = currentBox
+                        if (bs.width > 0 && bs.height > 0) {
+                            // aim at the middle of the text line above the finger
+                            // the finger holds the round knob, which hangs under the line
+                            val target = dragPos - Offset(0f, currentSizePx * 0.62f + currentLineH * 0.5f)
+                            currentOnMoved(
+                                NormalizedPoint(
+                                    (target.x / bs.width).coerceIn(0f, 1f),
+                                    (target.y / bs.height).coerceIn(0f, 1f)
+                                )
+                            )
+                        }
+                    },
+                    onDragEnd = { currentOnActive(false) },
+                    onDragCancel = { currentOnActive(false) }
+                )
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawLine(
+                color = handleColor,
+                start = Offset(size.width / 2f, 0f),
+                end = Offset(size.width / 2f, size.height * 0.4f),
+                strokeWidth = size.width * 0.12f
+            )
+            drawCircle(
+                color = handleColor,
+                radius = size.width * 0.32f,
+                center = Offset(size.width / 2f, size.height * 0.62f)
+            )
         }
     }
 }
