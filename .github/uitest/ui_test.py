@@ -54,8 +54,12 @@ if sa.exists:
     btn = d(textMatches="Copy|نسخ")
     if btn.exists: btn.click(); time.sleep(1); note("CLIPBOARD ALL:", repr(d.clipboard))
 # 4) double-tap zoom on "quick", then back
+if d(textMatches="Copy|نسخ").exists:
+    d(description=None, className="android.widget.Button").exists
+d.press("back") if False else None
 x, y = P(0.1167, 0.0968); d.double_click(x, y, 0.08); shot("07_double_tap_zoom")
-d.swipe(W * 0.3, H * 0.6, W * 0.7, H * 0.6, duration=0.3); shot("08_pan_right")
+d.swipe(W * 0.3, H * 0.6, W * 0.7, H * 0.6, duration=0.6); shot("08_pan_right")
+note("selection bar after sideways pan (should be False):", d(textMatches="Copy|نسخ").exists)
 d.double_click(W // 2, H // 2, 0.08); shot("09_double_tap_reset")
 # 5) pinch out / in in the middle of the page
 root = d(className="android.widget.FrameLayout", instance=0)

@@ -726,6 +726,11 @@ fun PdfReaderScreen(
                     .pointerInput(layoutMode) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            // One finger on a zoomed page: decide once (after touch slop) if it is a
+                            // sideways pan (handled here) or an up/down scroll (left to the list)
+                            var oneFingerTotal = Offset.Zero
+                            var oneFingerMode = 0 // 0 undecided, 1 pan sideways, 2 list scroll
+                            val slop = viewConfiguration.touchSlop
                             do {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val pressed = event.changes.filter { it.pressed }
@@ -743,8 +748,17 @@ fun PdfReaderScreen(
                                     val ch = pressed[0]
                                     val d = ch.positionChange()
                                     if (layoutMode == PageLayoutMode.CONTINUOUS) {
-                                        // up/down is the list scroll; left/right moves the zoomed page
-                                        panOffset = clampPan(panOffset + Offset(d.x, 0f), zoomScale)
+                                        if (oneFingerMode == 0) {
+                                            oneFingerTotal += d
+                                            if (oneFingerTotal.getDistance() > slop) {
+                                                oneFingerMode = if (kotlin.math.abs(oneFingerTotal.x) > kotlin.math.abs(oneFingerTotal.y)) 1 else 2
+                                            }
+                                        }
+                                        if (oneFingerMode == 1) {
+                                            // sideways: move the zoomed page and keep the list / long-press out of it
+                                            panOffset = clampPan(panOffset + Offset(d.x, 0f), zoomScale)
+                                            if (d != Offset.Zero) ch.consume()
+                                        }
                                     } else {
                                         panOffset = clampPan(panOffset + d, zoomScale)
                                         if (d != Offset.Zero) ch.consume()
@@ -862,8 +876,8 @@ fun PdfReaderScreen(
             textSel?.let { sel ->
                 Surface(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 8.dp),
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 20.dp),
                     shape = RoundedCornerShape(24.dp),
                     tonalElevation = 6.dp,
                     shadowElevation = 6.dp
@@ -1476,6 +1490,7 @@ private fun SelectionHandle(
     val currentOnMoved by rememberUpdatedState(onMovedTo)
     val currentOnActive by rememberUpdatedState(onDragActive)
     val currentBox by rememberUpdatedState(boxSize)
+    val currentSizePx by rememberUpdatedState(sizePx)
     val handleColor = Color(0xFF3D8BFD)
 
     Box(
@@ -1483,15 +1498,12 @@ private fun SelectionHandle(
             .offset { IntOffset((anchor.x - sizePx / 2f).roundToInt(), anchor.y.roundToInt()) }
             .size(sizeDp)
             .pointerInput(Unit) {
-                var dragPos = Offset.Zero
                 detectDragGestures(
-                    onDragStart = {
-                        dragPos = currentAnchor
-                        currentOnActive(true)
-                    },
-                    onDrag = { change, amount ->
+                    onDragStart = { currentOnActive(true) },
+                    onDrag = { change, _ ->
                         change.consume()
-                        dragPos += amount
+                        // finger position in page coordinates (handle box top-left + finger inside it)
+                        val dragPos = Offset(currentAnchor.x - currentSizePx / 2f, currentAnchor.y) + change.position
                         val bs = currentBox
                         if (bs.width > 0 && bs.height > 0) {
                             // aim at the middle of the text line above the finger
