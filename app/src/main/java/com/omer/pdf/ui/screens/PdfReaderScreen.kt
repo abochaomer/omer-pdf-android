@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.FloatExponentialDecaySpec
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -1532,7 +1533,7 @@ private fun SelectionHandle(
 ) {
     val density = LocalDensity.current
     val sc = uiScale.coerceAtLeast(1f)
-    val sizeDp = 26.dp / sc
+    val sizeDp = 32.dp / sc
     val sizePx = with(density) { sizeDp.toPx() }
     val currentAnchor by rememberUpdatedState(anchor)
     val currentLineH by rememberUpdatedState(lineHeightPx)
@@ -1547,28 +1548,35 @@ private fun SelectionHandle(
             .offset { IntOffset((anchor.x - sizePx / 2f).roundToInt(), anchor.y.roundToInt()) }
             .size(sizeDp)
             .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { currentOnActive(true) },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        // finger position in page coordinates (handle box top-left + finger inside it)
-                        val dragPos = Offset(currentAnchor.x - currentSizePx / 2f, currentAnchor.y) + change.position
-                        val bs = currentBox
-                        if (bs.width > 0 && bs.height > 0) {
-                            // aim at the middle of the text line above the finger
-                            // the finger holds the round knob, which hangs under the line
-                            val target = dragPos - Offset(0f, currentSizePx * 0.62f + currentLineH * 0.5f)
-                            currentOnMoved(
-                                NormalizedPoint(
-                                    (target.x / bs.width).coerceIn(0f, 1f),
-                                    (target.y / bs.height).coerceIn(0f, 1f)
+                // The handle claims the finger on DOWN, before the zoom/pan handler or the list can
+                // take the drag (that is why it could not be moved on a zoomed page).
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    currentOnActive(true)
+                    down.consume()
+                    fun topLeft() = Offset(currentAnchor.x - currentSizePx / 2f, currentAnchor.y)
+                    val downPage = topLeft() + down.position
+                    val startAnchor = currentAnchor
+                    try {
+                        drag(down.id) { change ->
+                            change.consume()
+                            val bs = currentBox
+                            if (bs.width > 0 && bs.height > 0) {
+                                val moved = (topLeft() + change.position) - downPage
+                                // the handle hangs under the line: aim at the middle of that line
+                                val target = startAnchor + moved - Offset(0f, currentLineH * 0.5f)
+                                currentOnMoved(
+                                    NormalizedPoint(
+                                        (target.x / bs.width).coerceIn(0f, 1f),
+                                        (target.y / bs.height).coerceIn(0f, 1f)
+                                    )
                                 )
-                            )
+                            }
                         }
-                    },
-                    onDragEnd = { currentOnActive(false) },
-                    onDragCancel = { currentOnActive(false) }
-                )
+                    } finally {
+                        currentOnActive(false)
+                    }
+                }
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
