@@ -13,7 +13,7 @@ def shot(name):
     time.sleep(1.5)
     for t in ["Wait", "Close app"]:
         if d(text=t).exists: d(text=t).click(); time.sleep(1); break
- d.screenshot(f"{OUT}/{name}.png"); return f"{OUT}/{name}.png"
+    d.screenshot(f"{OUT}/{name}.png"); return f"{OUT}/{name}.png"
 def diff(a, b):
     A = Image.open(a).convert("L").crop((0, 300, W, H - 250)); B = Image.open(b).convert("L").crop((0, 300, W, H - 250))
     return round(ImageStat.Stat(ImageChops.difference(A, B)).mean[0], 2)
