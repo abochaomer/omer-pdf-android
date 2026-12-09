@@ -11,7 +11,7 @@ A fast PDF reader and a full-quality camera scanner with seven PDF tools, all wo
 [![Download](https://img.shields.io/badge/Download-Android-3ddc84?style=for-the-badge)](https://github.com/abochaomer/omer-pdf-android/releases/latest/download/OmerPDF-Android.apk)
 [![Details](https://img.shields.io/badge/App_page-omer--osman.web.app-1d2433?style=for-the-badge)](https://omer-osman.web.app/#app=omer-pdf-android)
 
-![Version](https://img.shields.io/badge/version-1.5.2-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Ads](https://img.shields.io/badge/ads-none-brightgreen) ![Size](https://img.shields.io/badge/size-20_MB-lightgrey)
+![Version](https://img.shields.io/badge/version-1.5.3-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Ads](https://img.shields.io/badge/ads-none-brightgreen) ![Size](https://img.shields.io/badge/size-20_MB-lightgrey)
 
 </div>
 
