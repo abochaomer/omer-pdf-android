@@ -1507,7 +1507,8 @@ private fun SelectionHandle(
                         val bs = currentBox
                         if (bs.width > 0 && bs.height > 0) {
                             // aim at the middle of the text line above the finger
-                            val target = dragPos - Offset(0f, currentLineH * 0.5f)
+                            // the finger holds the round knob, which hangs under the line
+                            val target = dragPos - Offset(0f, currentSizePx * 0.62f + currentLineH * 0.5f)
                             currentOnMoved(
                                 NormalizedPoint(
                                     (target.x / bs.width).coerceIn(0f, 1f),
